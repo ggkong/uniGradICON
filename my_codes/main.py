@@ -1,10 +1,15 @@
+import os
+import sys
 from pathlib import Path
 
-import icon_registration.itk_wrapper
 import itk
 import numpy as np
 import torch
 
+local_src = os.path.abspath("src")
+sys.path.insert(0, local_src)
+
+import icon_registration.itk_wrapper
 from unigradicon import get_multigradicon, make_sim, preprocess
 
 
@@ -168,9 +173,7 @@ def run_pipeline():
     template_mod = "mri"
 
     # Subjects Directory (Moving for Rigid; Fixed for Deformable)
-    subjects_dir = Path(
-        "/home/asus/workspace/research_data/Dataset501_T1OpSeg/imagesTr"
-    )
+    subjects_dir = Path("my_codes/data/inputs/tiantan001")
     subject_mod = "mri"
 
     finetune_steps = 200
@@ -178,7 +181,7 @@ def run_pipeline():
     device = "cuda" if torch.cuda.is_available() else "cpu"
 
     # Outputs
-    out_dir = Path("my_codes/data/outputs/tiantan002")
+    out_dir = Path("my_codes/data/outputs/tiantan001")
     out_dir.mkdir(parents=True, exist_ok=True)
 
     print("Loading template images...")
