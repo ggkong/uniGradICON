@@ -1,4 +1,7 @@
 import copy
+from datetime import datetime
+from pathlib import Path
+from typing import List, Sequence, Union
 
 import itk
 import numpy as np
@@ -6,33 +9,92 @@ import torch
 import torch.nn.functional as F
 
 from icon_registration import config
-from icon_registration.losses import to_floats
+from icon_registration.losses import ICONLoss, to_floats
 
 
-def finetune_execute(model, image_A, image_B, steps):
+def _extract_all_loss_value(
+    loss_tuple: Sequence[Union[torch.Tensor, float]]
+) -> float:
+    all_loss = loss_tuple[0]
+    if isinstance(all_loss, torch.Tensor):
+        return torch.mean(all_loss).detach().cpu().item()
+    return float(all_loss)
+
+
+def _default_loss_plot_path() -> Path:
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    return Path.cwd() / f"finetune_loss_curve_{timestamp}.png"
+
+
+def _save_loss_curve(loss_values: Sequence[float], output_path: Path) -> None:
+    if not loss_values:
+        return
+
+    import matplotlib
+
+    if matplotlib.get_backend().lower() != "agg":
+        try:
+            matplotlib.use("Agg")
+        except Exception:
+            pass
+    import matplotlib.pyplot as plt
+
+    steps = list(range(1, len(loss_values) + 1))
+    fig, ax = plt.subplots(dpi=150)
+    ax.plot(steps, loss_values, marker="o", linewidth=1)
+    ax.set_xlabel("Step")
+    ax.set_ylabel("All Loss")
+    ax.set_title("Finetune Loss Curve")
+    ax.grid(True, linestyle="--", alpha=0.4)
+    fig.tight_layout()
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(output_path)
+    plt.close(fig)
+    print(f"Saved finetune loss curve to: {output_path}")
+
+
+def finetune_execute(
+    model: torch.nn.Module,
+    image_A: torch.Tensor,
+    image_B: torch.Tensor,
+    steps: int,
+) -> ICONLoss:
     state_dict = copy.deepcopy(model.state_dict())
     optimizer = torch.optim.Adam(model.parameters(), lr=0.00002)
+    loss_history: List[float] = []
     for _ in range(steps):
         optimizer.zero_grad()
         loss_tuple = model(image_A, image_B)
         print(loss_tuple)
+        loss_history.append(_extract_all_loss_value(loss_tuple))
         loss_tuple[0].backward()
         optimizer.step()
+    _save_loss_curve(loss_history, _default_loss_plot_path())
     with torch.no_grad():
         loss = model(image_A, image_B)
     #model.load_state_dict(state_dict)
     return loss
 
 
-def finetune_execute_mask(model, image_A, image_B, mask_A, mask_B, steps):
+def finetune_execute_mask(
+    model: torch.nn.Module,
+    image_A: torch.Tensor,
+    image_B: torch.Tensor,
+    mask_A: torch.Tensor,
+    mask_B: torch.Tensor,
+    steps: int,
+) -> ICONLoss:
     state_dict = copy.deepcopy(model.state_dict())
     optimizer = torch.optim.Adam(model.parameters(), lr=0.00002)
+    loss_history: List[float] = []
     for _ in range(steps):
         optimizer.zero_grad()
         loss_tuple = model(image_A, image_B, mask_A=mask_A, mask_B=mask_B)
         print(loss_tuple)
+        loss_history.append(_extract_all_loss_value(loss_tuple))
         loss_tuple[0].backward()
         optimizer.step()
+    _save_loss_curve(loss_history, _default_loss_plot_path())
     with torch.no_grad():
         loss =  model(image_A, image_B, mask_A=mask_A, mask_B=mask_B)
     model.load_state_dict(state_dict)
