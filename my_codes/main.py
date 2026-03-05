@@ -210,6 +210,7 @@ def process_single_subject(args):
 
         # --- Step 3: Deformable ---
         # print(f"[{subject_id}] Step 3: Deformable Registration")
+        step3_start = time.time()
         warped_template, warped_label = deformable_registration(
             fixed_img=subject_cropped,
             moving_img=template_moving,
@@ -220,6 +221,7 @@ def process_single_subject(args):
             similarity=similarity,
             device=device,
         )
+        step3_duration = time.time() - step3_start
 
         # --- Filtering & Saving ---
         valid_labels = [0, 2, 3, 6, 7, 8, 9]
@@ -232,7 +234,7 @@ def process_single_subject(args):
         itk.imwrite(filtered_label, str(out_final_lbl))
         
         elapsed = time.time() - start_time
-        return f"[{subject_id}] Completed in {elapsed:.2f}s"
+        return f"[{subject_id}] Completed in {elapsed:.2f}s (Step 3: {step3_duration:.2f}s)"
 
     except Exception as e:
         import traceback
@@ -277,7 +279,7 @@ def run_pipeline():
     }
     
     config = {
-        'finetune_steps': 200,
+        'finetune_steps': 50,
         'similarity': "lncc2",
         'device': args.device if torch.cuda.is_available() and args.device == 'cuda' else 'cpu',
         'subject_mod': "mri",
